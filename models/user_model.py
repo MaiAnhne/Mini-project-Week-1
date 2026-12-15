@@ -18,17 +18,14 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def utc_now() -> datetime:
-    """Return the current UTC timestamp."""
     return datetime.now(timezone.utc)
 
 
 class Base(DeclarativeBase):
-    """Base declarative class for SQLAlchemy ORM models."""
+    pass
 
 
 class User(Base):
-    """User account model stored in the database."""
-
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -44,9 +41,7 @@ class User(Base):
     )
 
 
-class RevokedToken(Base):
-    """Stores revoked JWT IDs (jti) for logout and token invalidation."""
-
+class RevokedToken(Base): #Lưu lại token bị thu hồi
     __tablename__ = "revoked_tokens"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -57,12 +52,10 @@ class RevokedToken(Base):
 
 
 def init_db() -> None:
-    """Create database tables if they do not exist."""
     Base.metadata.create_all(bind=engine)
 
 
 def get_db() -> Generator[Session, None, None]:
-    """Yield a database session and ensure it is closed after the request."""
     db = SessionLocal()
     try:
         yield db

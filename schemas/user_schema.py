@@ -6,9 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
-class UserRegister(BaseModel):
-    """Payload for registering a new user account."""
-
+class UserRegister(BaseModel): #Body của /register
     username: str = Field(..., min_length=3, max_length=50, examples=["johndoe"])
     email: EmailStr = Field(..., examples=["johndoe@example.com"])
     password: str = Field(..., min_length=6, max_length=128, examples=["Secret@123"])
@@ -23,29 +21,21 @@ class UserRegister(BaseModel):
         return cleaned
 
 
-class UserLogin(BaseModel):
-    """Payload for user authentication (accepts username or email)."""
-
+class UserLogin(BaseModel): #BOdy của /login
     username: str = Field(..., min_length=1, examples=["johndoe"])
     password: str = Field(..., min_length=1, examples=["Secret@123"])
 
 
-class UserUpdate(BaseModel):
-    """Payload for updating the current user's profile."""
-
+class UserUpdate(BaseModel): 
     full_name: str | None = Field(default=None, max_length=100)
     email: EmailStr | None = None
 
 
 class UserRoleUpdate(BaseModel):
-    """Payload for admin role assignment."""
-
     role: Literal["user", "admin"]
 
 
 class UserResponse(BaseModel):
-    """Public representation of a user account."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -59,7 +49,5 @@ class UserResponse(BaseModel):
 
 
 class MessageResponse(BaseModel):
-    """Standard simple message response."""
-
     message: str
     detail: str | None = None

@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-# Configure isolated test database in system temp dir before importing app modules
 TEST_DB_PATH = Path(tempfile.gettempdir()) / "auth_api_demo_pytest.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH.as_posix()}"
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-at-least-32-chars"
@@ -49,7 +48,6 @@ app.dependency_overrides[get_db] = override_get_db
 def setup_database():
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
-    # Seed default admin using TestingSessionLocal
     import main as main_module
 
     original_session = main_module.SessionLocal
@@ -87,7 +85,6 @@ def test_ping(client: TestClient):
 
 
 def test_register_login_me_refresh_and_logout_flow(client: TestClient):
-    # 1. Register user
     reg_res = client.post(
         "/register",
         json={
@@ -103,7 +100,6 @@ def test_register_login_me_refresh_and_logout_flow(client: TestClient):
     assert user_data["role"] == "user"
     assert "hashed_password" not in user_data
 
-    # Duplicate registration returns 409 with standard REST error format
     dup_res = client.post(
         "/register",
         json={
@@ -116,7 +112,6 @@ def test_register_login_me_refresh_and_logout_flow(client: TestClient):
     assert dup_res.json()["success"] is False
     assert dup_res.json()["error"]["code"] == 409
 
-    # 2. Login
     login_res = client.post(
         "/login",
         json={"username": "alice", "password": "Password@123"},
@@ -130,12 +125,10 @@ def test_register_login_me_refresh_and_logout_flow(client: TestClient):
     access_token = tokens["access_token"]
     refresh_token = tokens["refresh_token"]
 
-    # 3. Get /users/me
     me_res = client.get("/users/me", headers={"Authorization": f"Bearer {access_token}"})
     assert me_res.status_code == 200
     assert me_res.json()["username"] == "alice"
 
-    # 4. Update /users/me
     update_res = client.put(
         "/users/me",
         headers={"Authorization": f"Bearer {access_token}"},
@@ -144,22 +137,18 @@ def test_register_login_me_refresh_and_logout_flow(client: TestClient):
     assert update_res.status_code == 200
     assert update_res.json()["full_name"] == "Alice Updated"
 
-    # 5. Non-admin cannot access /users/all
     forbidden_res = client.get("/users/all", headers={"Authorization": f"Bearer {access_token}"})
     assert forbidden_res.status_code == 403
     assert forbidden_res.json()["success"] is False
 
-    # 6. Refresh access token
     refresh_res = client.post("/token/refresh", json={"refresh_token": refresh_token})
     assert refresh_res.status_code == 200
     new_access_token = refresh_res.json()["access_token"]
     assert new_access_token != access_token
 
-    # Refresh fails if an access token is passed instead of refresh token
     wrong_type_res = client.post("/token/refresh", json={"refresh_token": access_token})
     assert wrong_type_res.status_code == 401
 
-    # 7. Logout revokes both tokens
     logout_res = client.post(
         "/logout",
         headers={"Authorization": f"Bearer {new_access_token}"},
@@ -168,17 +157,14 @@ def test_register_login_me_refresh_and_logout_flow(client: TestClient):
     assert logout_res.status_code == 200
     assert logout_res.json()["message"] == "Logged out successfully"
 
-    # Revoked access token is rejected on /users/me
     revoked_me_res = client.get("/users/me", headers={"Authorization": f"Bearer {new_access_token}"})
     assert revoked_me_res.status_code == 401
 
-    # Revoked refresh token is rejected on /token/refresh
     revoked_refresh_res = client.post("/token/refresh", json={"refresh_token": refresh_token})
     assert revoked_refresh_res.status_code == 401
 
 
 def test_admin_endpoints_and_expired_token(client: TestClient):
-    # Register normal user
     reg_res = client.post(
         "/register",
         json={
@@ -190,7 +176,6 @@ def test_admin_endpoints_and_expired_token(client: TestClient):
     assert reg_res.status_code == 201
     bob_id = reg_res.json()["id"]
 
-    # Login as seeded admin
     admin_login = client.post(
         "/login",
         json={"username": "admin", "password": "Admin@123"},
@@ -198,14 +183,12 @@ def test_admin_endpoints_and_expired_token(client: TestClient):
     assert admin_login.status_code == 200
     admin_token = admin_login.json()["access_token"]
 
-    # Admin can list all users
     all_res = client.get("/users/all", headers={"Authorization": f"Bearer {admin_token}"})
     assert all_res.status_code == 200
     usernames = [u["username"] for u in all_res.json()]
     assert "admin" in usernames
     assert "bob" in usernames
 
-    # Admin can update role & delete user
     role_res = client.patch(
         f"/users/{bob_id}/role",
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -220,7 +203,6 @@ def test_admin_endpoints_and_expired_token(client: TestClient):
     )
     assert del_res.status_code == 200
 
-    # Expired token returns 401
     expired_token = create_access_token(
         user_id=1,
         username="admin",
@@ -233,7 +215,6 @@ def test_admin_endpoints_and_expired_token(client: TestClient):
 
 
 def test_logout_without_body_and_validation_error_format(client: TestClient):
-    # Validation error returns standard 422 envelope
     invalid_reg = client.post(
         "/register",
         json={"username": "a", "email": "not-an-email", "password": "123"},
@@ -244,11 +225,9 @@ def test_logout_without_body_and_validation_error_format(client: TestClient):
     assert err_body["error"]["code"] == 422
     assert len(err_body["error"]["details"]) >= 1
 
-    # Missing auth header returns 401
     no_auth = client.get("/users/me")
     assert no_auth.status_code == 401
 
-    # Logout works without JSON body
     login_res = client.post("/login", json={"username": "admin", "password": "Admin@123"})
     access_token = login_res.json()["access_token"]
     logout_res = client.post("/logout", headers={"Authorization": f"Bearer {access_token}"})
@@ -257,11 +236,9 @@ def test_logout_without_body_and_validation_error_format(client: TestClient):
 
 
 def test_revoked_token_cleanup_and_cors_configuration():
-    # Verify utils exports
     assert callable(get_bearer_credentials)
     assert callable(get_current_token_payload)
 
-    # Verify CORS helper & default middleware configuration
     assert parse_cors_origins(" https://a.com , http://localhost:3000 ") == [
         "https://a.com",
         "http://localhost:3000",
@@ -271,7 +248,6 @@ def test_revoked_token_cleanup_and_cors_configuration():
     assert cors_mw.kwargs["allow_origins"] == ["*"]
     assert cors_mw.kwargs["allow_credentials"] is False
 
-    # Verify expired revoked tokens are purged while active revoked tokens stay
     db = TestingSessionLocal()
     try:
         now = datetime.now(timezone.utc)
@@ -296,7 +272,6 @@ def test_revoked_token_cleanup_and_cors_configuration():
         remaining = [row.jti for row in db.query(RevokedToken).all()]
         assert remaining == ["active-jti-1"]
 
-        # revoking a new token also triggers cleanup of expired entries
         db.add(
             RevokedToken(
                 jti="expired-jti-2",

@@ -20,7 +20,6 @@ router = APIRouter(prefix="/users", tags=["Users"])
     summary="Get current authenticated user profile",
 )
 def read_current_user(current_user: User = Depends(get_current_user)) -> User:
-    """Return profile details for the currently authenticated user."""
     return current_user
 
 
@@ -34,7 +33,6 @@ def update_current_user(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> User:
-    """Update full name or email for the currently authenticated user."""
     if payload.email is not None and payload.email != current_user.email:
         duplicate = db.query(User).filter(User.email == payload.email, User.id != current_user.id).first()
         if duplicate is not None:
@@ -64,7 +62,6 @@ def list_all_users(
     admin_user: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ) -> list[User]:
-    """Return all user accounts. Accessible only to administrators."""
     logger.info("Admin id=%s listed users (skip=%s, limit=%s)", admin_user.id, skip, limit)
     return db.query(User).order_by(User.id.asc()).offset(skip).limit(limit).all()
 
@@ -80,7 +77,6 @@ def update_user_role(
     admin_user: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ) -> User:
-    """Change a user's role between 'user' and 'admin'."""
     target = db.query(User).filter(User.id == user_id).first()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
@@ -102,7 +98,6 @@ def delete_user(
     admin_user: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
-    """Delete a user account by ID (admins cannot delete their own active account)."""
     if user_id == admin_user.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

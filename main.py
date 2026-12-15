@@ -26,8 +26,7 @@ from utils.password_hash import hash_password
 load_dotenv()
 
 
-def configure_logging() -> logging.Logger:
-    """Configure console and rotating file logging for the application."""
+def configure_logging() -> logging.Logger: #Cấu hình logging
     log_dir = Path("logs")
     log_dir.mkdir(exist_ok=True)
 
@@ -60,8 +59,7 @@ def configure_logging() -> logging.Logger:
 logger = configure_logging()
 
 
-def seed_default_admin() -> None:
-    """Ensure a default administrator account exists for initial setup and testing."""
+def seed_default_admin() -> None: #Tự tạo nếu chưa có admin
     admin_username = os.getenv("DEFAULT_ADMIN_USERNAME", "admin")
     admin_email = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@example.com")
     admin_password = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin@123")
@@ -87,8 +85,7 @@ def seed_default_admin() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
-    """Initialize database tables, purge expired tokens, and seed default data on startup."""
+async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]: #Khởi tạo db
     init_db()
     seed_default_admin()
     db = SessionLocal()
@@ -101,8 +98,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Auth API Demo shutdown complete")
 
 
-def parse_cors_origins(raw_origins: str | None = None) -> list[str]:
-    """Parse comma-separated CORS origins from env, defaulting to wildcard."""
+def parse_cors_origins(raw_origins: str | None = None) -> list[str]: #Đọc cấu hình
     value = raw_origins if raw_origins is not None else os.getenv("CORS_ALLOW_ORIGINS", "*")
     origins = [origin.strip() for origin in value.split(",") if origin.strip()]
     return origins or ["*"]
@@ -122,7 +118,6 @@ cors_origins = parse_cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    # Browsers reject wildcard '*' paired with Allow-Credentials: true.
     allow_credentials="*" not in cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -130,8 +125,7 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def request_logging_middleware(request: Request, call_next):
-    """Attach a unique request ID and log request/response timing."""
+async def request_logging_middleware(request: Request, call_next): #Ghi log
     request_id = str(uuid.uuid4())[:8]
     request.state.request_id = request_id
     start = time.perf_counter()
@@ -162,7 +156,6 @@ def _build_error_response(
     details: object | None = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-    """Build a standardized REST error response envelope."""
     error_body: dict[str, object] = {
         "code": status_code,
         "message": message,
@@ -180,9 +173,8 @@ def _build_error_response(
     )
 
 
-@app.exception_handler(StarletteHTTPException)
+@app.exception_handler(StarletteHTTPException) #Xử lý lỗi HTTP
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    """Format HTTP exceptions into the standard REST error envelope."""
     return _build_error_response(
         request=request,
         status_code=exc.status_code,
@@ -193,7 +185,6 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """Format Pydantic request validation errors into a readable 422 response."""
     formatted_errors = [
         {
             "field": ".".join(str(loc) for loc in err.get("loc", [])),
@@ -212,7 +203,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Log unexpected server errors and return a safe 500 JSON payload."""
     logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
     return _build_error_response(
         request=request,
@@ -221,9 +211,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
-@app.get("/ping", tags=["Health"], summary="Check server health")
+@app.get("/ping", tags=["Health"], summary="Check server health") #Kiểm tra server sống
 def ping() -> dict[str, str]:
-    """Health-check endpoint verifying the API server is running."""
     return {
         "status": "ok",
         "message": "pong",

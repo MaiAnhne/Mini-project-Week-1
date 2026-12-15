@@ -27,13 +27,12 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def _create_token(
+def _create_token( #Tạo access token
     subject: str,
     token_type: str,
     expires_delta: timedelta,
     extra_claims: dict[str, Any] | None = None,
 ) -> str:
-    """Create a signed JWT token with standard claims and a unique jti."""
     now = datetime.now(timezone.utc)
     payload: dict[str, Any] = {
         "sub": subject,
@@ -53,7 +52,6 @@ def create_access_token(
     role: str,
     expires_delta: timedelta | None = None,
 ) -> str:
-    """Create a short-lived JWT access token."""
     delta = expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return _create_token(
         subject=str(user_id),
@@ -69,7 +67,6 @@ def create_refresh_token(
     role: str,
     expires_delta: timedelta | None = None,
 ) -> str:
-    """Create a long-lived JWT refresh token."""
     delta = expires_delta or timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     return _create_token(
         subject=str(user_id),
@@ -78,9 +75,8 @@ def create_refresh_token(
         extra_claims={"username": username, "role": role},
     )
 
-
+#Giải mã, kiểm tra, hạn dùng, loại token
 def decode_token(token: str, expected_type: str | None = None) -> dict[str, Any]:
-    """Decode and validate a JWT token, checking signature, expiry, and token type."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except ExpiredSignatureError as exc:
@@ -113,13 +109,11 @@ def decode_token(token: str, expected_type: str | None = None) -> dict[str, Any]
     return payload
 
 
-def is_token_revoked(db: Session, jti: str) -> bool:
-    """Check whether a token's jti has been revoked."""
+def is_token_revoked(db: Session, jti: str) -> bool: #Kiểm tra token bị thu hồi chưa
     return db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None
 
-
+#Dọn dẹp token hết hạn
 def cleanup_expired_revoked_tokens(db: Session, *, commit: bool = True) -> int:
-    """Remove expired entries from the revoked_tokens blacklist."""
     now = datetime.now(timezone.utc)
     deleted = (
         db.query(RevokedToken)
@@ -134,7 +128,6 @@ def cleanup_expired_revoked_tokens(db: Session, *, commit: bool = True) -> int:
 
 
 def revoke_token(db: Session, payload: dict[str, Any]) -> None:
-    """Persist a token's jti into the revocation blacklist."""
     jti = payload.get("jti")
     if not jti or is_token_revoked(db, jti):
         return
@@ -157,7 +150,6 @@ def revoke_token(db: Session, payload: dict[str, Any]) -> None:
 def get_bearer_credentials(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> HTTPAuthorizationCredentials:
-    """Extract Bearer credentials or raise a standard 401 error."""
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -171,7 +163,6 @@ def get_current_token_payload(
     credentials: HTTPAuthorizationCredentials = Depends(get_bearer_credentials),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Validate an incoming Bearer access token and verify it is not revoked."""
     payload = decode_token(credentials.credentials, expected_type="access")
     if is_token_revoked(db, payload["jti"]):
         raise HTTPException(
@@ -182,11 +173,10 @@ def get_current_token_payload(
     return payload
 
 
-def get_current_user(
+def get_current_user( #Đọc HA trả về user
     payload: dict[str, Any] = Depends(get_current_token_payload),
     db: Session = Depends(get_db),
 ) -> User:
-    """Return the authenticated active user associated with the access token."""
     try:
         user_id = int(payload["sub"])
     except (TypeError, ValueError) as exc:
@@ -212,7 +202,6 @@ def get_current_user(
 
 
 def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
-    """Ensure the authenticated user has the 'admin' role."""
     if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -32,13 +32,12 @@ router = APIRouter(tags=["Authentication"])
 
 
 @router.post(
-    "/register",
+    "/register", 
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new user account",
 )
 def register(payload: UserRegister, db: Session = Depends(get_db)) -> User:
-    """Create a new user account with a bcrypt-hashed password."""
     existing_user = (
         db.query(User)
         .filter(or_(User.username == payload.username, User.email == payload.email))
@@ -72,7 +71,6 @@ def register(payload: UserRegister, db: Session = Depends(get_db)) -> User:
     summary="Authenticate user and issue access & refresh tokens",
 )
 def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
-    """Verify credentials and return a JWT access/refresh token pair."""
     identifier = payload.username.strip()
     user = (
         db.query(User)
@@ -114,7 +112,6 @@ def refresh_access_token(
     payload: RefreshTokenRequest,
     db: Session = Depends(get_db),
 ) -> AccessTokenResponse:
-    """Validate a refresh token and issue a fresh access token."""
     decoded = decode_token(payload.refresh_token, expected_type="refresh")
     if is_token_revoked(db, decoded["jti"]):
         raise HTTPException(
@@ -164,7 +161,6 @@ def logout(
     body: LogoutRequest | None = Body(default=None),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
-    """Invalidate the caller's access token (and optional refresh token) in the blacklist."""
     revoke_token(db, token_payload)
 
     if body and body.refresh_token:
@@ -172,7 +168,6 @@ def logout(
             refresh_payload = decode_token(body.refresh_token, expected_type="refresh")
             revoke_token(db, refresh_payload)
         except HTTPException:
-            # Access token is already revoked; ignore invalid/expired optional refresh token on logout.
             logger.debug("Skipped revoking invalid or expired refresh token during logout")
 
     logger.info("User sub=%s logged out", token_payload.get("sub"))
