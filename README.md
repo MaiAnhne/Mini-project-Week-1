@@ -1,6 +1,6 @@
 # Auth API Demo
 
-RESTful Authentication & User Management API built with **FastAPI**, **SQLAlchemy**, **PyJWT**, and **bcrypt**.
+RESTful Authentication & User Management API built with **FastAPI**
 
 ## Project Structure
 
@@ -60,7 +60,7 @@ pip install -r requirements.txt
 
 ### 2. Configure environment variables (optional)
 
-Copy `.env.example` to `.env` (or export variables directly) and change `SECRET_KEY` before deploying.
+Copy `.env.example` to `.env` and change `SECRET_KEY`.
 
 ### 3. Run the development server
 
@@ -73,7 +73,7 @@ uvicorn main:app --reload
 
 ### 4. Default Admin Account
 
-On startup, if no `admin` user exists in the database, a default admin account is seeded automatically:
+If no `admin` user exists in the database, a default admin account is seeded automatically:
 - **Username**: `admin` (override via `DEFAULT_ADMIN_USERNAME`)
 - **Email**: `admin@example.com` (override via `DEFAULT_ADMIN_EMAIL`)
 - **Password**: `Admin@123` (override via `DEFAULT_ADMIN_PASSWORD`)
