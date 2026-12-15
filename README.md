@@ -84,9 +84,3 @@ On startup, if no `admin` user exists in the database, a default admin account i
 pytest -v
 ```
 
-## Key Features
-
-- **JWT Workflow**: Separate `access` (30 min) and `refresh` (7 days) tokens with `jti`, `iat`, `exp`, `type`, and `sub` claims.
-- **Token Revocation on Logout**: Revoked `jti` values are persisted in the `revoked_tokens` table so logged-out tokens cannot be reused.
-- **Standard REST Error Responses**: Uniform JSON error envelope (`code`, `message`, `path`, `request_id`, `timestamp`, `details`).
-- **Structured Logging**: Logs requests, durations, and auth events to both console and `logs/app.log` with `X-Request-ID` tracing.
