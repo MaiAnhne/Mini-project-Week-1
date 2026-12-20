@@ -1,0 +1,164 @@
+# Cấu hình Docker Compose môi trường Production (multi-stage image, Gunicorn, standalone Next.js, SSL)
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: auth_mysql_prod
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_root_password}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-auth_api_db}
+      MYSQL_USER: ${MYSQL_USER:-auth_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_user_password}
+    # Không mở port DB ra ngoài host để đảm bảo an toàn Production
+    expose:
+      - "3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_network
+
+  mongodb:
+    image: mongo:7
+    container_name: auth_mongodb_prod
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-change_mongo_password}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-auth_logs}
+    expose:
+      - "27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: auth_redis_prod
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_network
+
+  # Backend chạy Gunicorn + UvicornWorker từ image production
+  backend:
+    image: ${DOCKERHUB_USERNAME:-local}/auth-api-backend:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: auth_backend_prod
+    restart: always
+    env_file:
+      - path: .env.prod
+        required: false
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-auth_user}:${MYSQL_PASSWORD:-change_user_password}@mysql:3306/${MYSQL_DATABASE:-auth_api_db}
+      REDIS_URL: redis://redis:6379/0
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-root}:${MONGO_INITDB_ROOT_PASSWORD:-change_mongo_password}@mongodb:27017/?authSource=admin
+      ROOT_PATH: /api
+    expose:
+      - "8000"
+    volumes:
+      - backend_logs:/app/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ping', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app_network
+
+  # Frontend Next.js 15 standalone build
+  frontend:
+    image: ${DOCKERHUB_USERNAME:-local}/auth-api-frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+    container_name: auth_frontend_prod
+    restart: always
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+      INTERNAL_API_URL: http://backend:8000
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app_network
+
+  # Nginx Gateway (mở duy nhất cổng 80/443 và gắn volume chứng chỉ SSL + log)
+  nginx:
+    image: ${DOCKERHUB_USERNAME:-local}/auth-api-nginx:${IMAGE_TAG:-latest}
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: auth_nginx_prod
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - nginx_certs:/etc/nginx/certs
+      - nginx_logs:/var/log/nginx
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    networks:
+      - app_network
+
+volumes:
+  mysql_data:
+  mongo_data:
+  redis_data:
+  backend_logs:
+  nginx_certs:
+  nginx_logs:
+
+networks:
+  app_network:
+    driver: bridge
