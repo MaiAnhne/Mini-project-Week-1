@@ -1,0 +1,47 @@
+# Buổi 2: Multi-stage Dockerfile cho Backend Production (Gunicorn + UvicornWorker)
+# Stage 1: Builder - cài dependencies vào virtualenv tách biệt để tối ưu image (< 400MB)
+FROM python:3.12-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /build
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# Stage 2: Runtime - image gọn nhẹ, chạy bằng non-root user
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH"
+
+WORKDIR /app
+
+# Tạo user non-root để đảm bảo bảo mật production
+RUN groupadd --system appgroup \
+    && useradd --system --gid appgroup --create-home appuser
+
+# Copy virtualenv đã build từ stage builder
+COPY --from=builder /opt/venv /opt/venv
+
+# Copy source code Backend & cấu hình Gunicorn
+COPY main.py gunicorn.conf.py ./
+COPY models ./models
+COPY routers ./routers
+COPY schemas ./schemas
+COPY utils ./utils
+
+RUN mkdir -p /app/logs \
+    && chown -R appuser:appgroup /app
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["gunicorn", "main:app", "-c", "gunicorn.conf.py"]
