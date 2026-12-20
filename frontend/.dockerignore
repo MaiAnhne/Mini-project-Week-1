@@ -1,0 +1,8 @@
+# Loại bỏ thư mục build/dependencies cục bộ khỏi Docker build context của Frontend
+node_modules/
+.next/
+.git/
+.env
+.env.*
+!.env.example
+npm-debug.log*
