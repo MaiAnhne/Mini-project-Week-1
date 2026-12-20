@@ -22,6 +22,7 @@ from routers.auth import router as auth_router
 from routers.users import router as users_router
 from utils.jwt_handler import cleanup_expired_revoked_tokens
 from utils.password_hash import hash_password
+from utils.services_check import check_all_services
 
 load_dotenv()
 
@@ -111,6 +112,7 @@ app = FastAPI(
         "RESTful Authentication & User Management API built with FastAPI, "
         "JWT (access & refresh tokens), token revocation, and role-based access control."
     ),
+    root_path=os.getenv("ROOT_PATH", ""),
     lifespan=lifespan,
 )
 
@@ -219,6 +221,11 @@ def ping() -> dict[str, str]:
         "service": app.title,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@app.get("/health/services", tags=["Health"], summary="Kiểm tra kết nối DB, Redis và MongoDB") #Kiểm tra kết nối các dịch vụ dữ liệu
+def health_services() -> dict[str, object]:
+    return check_all_services()
 
 
 app.include_router(auth_router)
