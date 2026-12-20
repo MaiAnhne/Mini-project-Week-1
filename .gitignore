@@ -4,8 +4,12 @@ __pycache__/
 *.db
 *.sqlite3
 .env
+.env.prod
 .venv/
 venv/
 logs/
 .pytest_cache/
 .DS_Store
+frontend/node_modules/
+frontend/.next/
+database/backups/
