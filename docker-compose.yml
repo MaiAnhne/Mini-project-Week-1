@@ -69,7 +69,8 @@ services:
       dockerfile: Dockerfile.dev
     container_name: auth_backend
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       # Kết nối các DB bằng tên service trong mạng nội bộ app_network
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-auth_user}:${MYSQL_PASSWORD:-auth_password}@mysql:3306/${MYSQL_DATABASE:-auth_api_db}
