@@ -1,0 +1,30 @@
+# Cấu hình Render Blueprint (Buổi 6: Deploy FastAPI + Next.js 15 bằng Docker lên Render)
+services:
+  # Service Backend FastAPI (dùng Dockerfile.prod)
+  - type: web
+    name: auth-api-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile.prod
+    dockerContext: .
+    plan: free
+    healthCheckPath: /ping
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ALLOW_ORIGINS
+        value: "*"
+      - key: DATABASE_URL
+        value: sqlite:///./auth_api.db
+
+  # Service Frontend Next.js 15 (dùng frontend/Dockerfile.prod)
+  - type: web
+    name: auth-api-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile.prod
+    dockerContext: ./frontend
+    plan: free
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://auth-api-backend.onrender.com
+      - key: INTERNAL_API_URL
+        value: https://auth-api-backend.onrender.com
