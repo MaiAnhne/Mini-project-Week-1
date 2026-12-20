@@ -1,0 +1,30 @@
+# Môi trường ảo Python & file cache biên dịch
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Cấu hình Git & trình soạn thảo IDE
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Biến môi trường nhạy cảm, file DB cục bộ & log runtime
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+logs/
+
+# Các thư mục không thuộc Backend (giúp build context gọn nhẹ)
+frontend/
+database/
+nginx/
+docs/
+scripts/
+.github/
+render.yaml
