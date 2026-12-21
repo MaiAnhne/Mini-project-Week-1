@@ -11,7 +11,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-auth_user}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-auth_password}
     ports:
-      - "3306:3306"
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
