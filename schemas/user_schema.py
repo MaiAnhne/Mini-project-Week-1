@@ -1,15 +1,24 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+def validate_password_bytes(value: str) -> str:
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("Password must not exceed 72 UTF-8 bytes")
+    return value
+
+
+BcryptPassword = Annotated[str, AfterValidator(validate_password_bytes)]
 
 
 class UserRegister(BaseModel): #Body của /register
     username: str = Field(..., min_length=3, max_length=50, examples=["johndoe"])
     email: EmailStr = Field(..., examples=["johndoe@example.com"])
-    password: str = Field(..., min_length=6, max_length=128, examples=["Secret@123"])
+    password: BcryptPassword = Field(..., min_length=6, max_length=72, examples=["Secret@123"])
     full_name: str | None = Field(default=None, max_length=100, examples=["John Doe"])
 
     @field_validator("username")
@@ -23,7 +32,7 @@ class UserRegister(BaseModel): #Body của /register
 
 class UserLogin(BaseModel): #BOdy của /login
     username: str = Field(..., min_length=1, examples=["johndoe"])
-    password: str = Field(..., min_length=1, examples=["Secret@123"])
+    password: BcryptPassword = Field(..., min_length=1, max_length=72, examples=["Secret@123"])
 
 
 class UserUpdate(BaseModel): 

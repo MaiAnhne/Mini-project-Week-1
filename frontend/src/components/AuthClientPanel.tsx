@@ -1,6 +1,27 @@
-"use client";
+﻿"use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, useCallback, FormEvent } from "react";
+
+class ApiError extends Error {
+  constructor(public status: number, login = false) {
+    const messages: Record<number, string> = {
+      401: login ? "Tên đăng nhập hoặc mật khẩu chưa đúng." : "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
+      403: "Bạn không có quyền thực hiện thao tác này.",
+      409: "Tên đăng nhập hoặc email đã được sử dụng.",
+      422: "Dữ liệu chưa hợp lệ. Kiểm tra tên đăng nhập, email và mật khẩu (tối đa 72 byte).",
+    };
+    super(messages[status] || "Máy chủ gặp lỗi. Vui lòng thử lại.");
+  }
+}
+
+async function callApi(url: string, options: RequestInit, token?: string) {
+  const headers = new Headers(options.headers);
+  if (options.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", "Bearer " + token);
+  const response = await fetch(url, {...options, headers, cache: "no-store"});
+  if (!response.ok) throw new ApiError(response.status, headers.get("X-Session-Action") === "login");
+  return response.status === 204 ? null : response.json();
+}
 
 interface AuthClientPanelProps {
   apiBaseUrl: string;
@@ -15,47 +36,80 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
   const [regFullName, setRegFullName] = useState("");
   const [regPassword, setRegPassword] = useState("");
 
-  // State biểu mẫu đăng nhập (mặc định tài khoản admin seed sẵn)
-  const [loginUsername, setLoginUsername] = useState("admin");
-  const [loginPassword, setLoginPassword] = useState("Admin@123");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [session, setSession] = useState<{token: string; username: string; role: string} | null>(null);
+  const [output, setOutput] = useState<unknown>("Đang kiểm tra phiên đăng nhập…");
+  const [loading, setLoading] = useState(true);
 
-  // Lưu cặp JWT token phía client để test các route cần xác thực
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [refreshToken, setRefreshToken] = useState<string | null>(null);
-  const [output, setOutput] = useState<unknown>({
-    thong_bao: "Đăng nhập hoặc đăng ký để kiểm tra các API từ phía Client (CSR).",
-  });
-  const [loading, setLoading] = useState(false);
-
-  // Hàm gọi API dùng chung cho toàn bộ các nút thao tác CSR
-  async function requestApi(
-    path: string,
-    options: RequestInit = {},
-    token?: string | null
-  ) {
+  async function run(task: () => Promise<unknown>) {
     setLoading(true);
     try {
-      const headers = new Headers(options.headers);
-      if (!headers.has("Content-Type") && options.body) {
-        headers.set("Content-Type", "application/json");
-      }
-      if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
-      }
-      const res = await fetch(`${baseUrl}${path}`, {
-        ...options,
-        headers,
-      });
-      const data = await res.json().catch(() => ({ status: res.status }));
-      setOutput({ status: res.status, endpoint: path, data });
-      return { ok: res.ok, status: res.status, data };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Lỗi kết nối mạng";
-      setOutput({ endpoint: path, error: message });
-      return { ok: false, status: 0, data: null };
+      setOutput(await task());
+    } catch (error) {
+      setOutput({ loi: error instanceof ApiError ? error.message : "Không thể kết nối máy chủ. Vui lòng thử lại." });
     } finally {
       setLoading(false);
     }
+  }
+
+  const restore = useCallback(async (credentials?: {username: string; password: string}, signal?: AbortSignal) => {
+    try {
+      const result = await callApi("/session", {
+        method: "POST",
+        headers: { "X-Session-Action": credentials ? "login" : "refresh" },
+        body: credentials ? JSON.stringify(credentials) : undefined,
+        signal,
+      });
+      if (!result) {
+        setSession(null);
+        return null;
+      }
+      const token = result.access_token;
+      const user = await callApi(baseUrl + "/users/me", { signal }, token);
+      if (!signal?.aborted) setSession({token, username: user.username, role: user.role});
+      return token;
+    } catch (error) {
+      if (!signal?.aborted) setSession(null);
+      throw error;
+    }
+  }, [baseUrl]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    restore(undefined, controller.signal)
+      .then(token => {
+        if (!controller.signal.aborted) setOutput(token ? "Đã khôi phục phiên." : "Đăng nhập để xem hồ sơ cá nhân.");
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setOutput(error instanceof ApiError ? error.message : "Không thể khôi phục phiên. Hãy tải lại trang.");
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [restore]);
+
+  function requestApi(path: string, options: RequestInit = {}) {
+    return run(async () => {
+      const logout = path === "/logout";
+      const protectedRoute = logout || path.startsWith("/users/");
+      const send = (token?: string) => logout
+        ? callApi("/session", {method: "POST", headers: {"X-Session-Action": "logout"}}, token)
+        : callApi(baseUrl + path, options, token);
+      let data;
+      try {
+        data = await send(protectedRoute ? session?.token : undefined);
+      } catch (error) {
+        if (!protectedRoute || !(error instanceof ApiError) || error.status !== 401) throw error;
+        const token = await restore();
+        if (!token) throw new ApiError(401);
+        data = await send(token);
+      }
+      if (logout) {
+        setSession(null);
+        return "Đã đăng xuất.";
+      }
+      return {endpoint: path, data};
+    });
   }
 
   async function handleRegister(e: FormEvent) {
@@ -73,52 +127,19 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
-    const res = await requestApi("/login", {
-      method: "POST",
-      body: JSON.stringify({
-        username: loginUsername,
-        password: loginPassword,
-      }),
+    await run(async () => {
+      await restore({ username: loginUsername, password: loginPassword });
+      setLoginPassword("");
+      return "Đăng nhập thành công.";
     });
-    if (res.ok && res.data && typeof res.data === "object") {
-      const tokens = res.data as { access_token?: string; refresh_token?: string };
-      if (tokens.access_token) setAccessToken(tokens.access_token);
-      if (tokens.refresh_token) setRefreshToken(tokens.refresh_token);
-    }
   }
 
-  async function handleRefresh() {
-    if (!refreshToken) {
-      setOutput({ loi: "Chưa có refresh_token để cấp lại access_token" });
-      return;
-    }
-    const res = await requestApi("/token/refresh", {
-      method: "POST",
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-    if (res.ok && res.data && typeof res.data === "object") {
-      const data = res.data as { access_token?: string };
-      if (data.access_token) setAccessToken(data.access_token);
-    }
+  function handleRefresh() {
+    return run(async () => (await restore()) ? "Đã làm mới phiên." : "Vui lòng đăng nhập lại.");
   }
 
-  async function handleLogout() {
-    if (!accessToken) {
-      setOutput({ loi: "Bạn chưa đăng nhập" });
-      return;
-    }
-    const res = await requestApi(
-      "/logout",
-      {
-        method: "POST",
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      },
-      accessToken
-    );
-    if (res.ok) {
-      setAccessToken(null);
-      setRefreshToken(null);
-    }
+  function handleLogout() {
+    return requestApi("/logout");
   }
 
   return (
@@ -129,12 +150,12 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
         </h2>
         <p style={{ color: "var(--muted)", fontSize: "0.875rem", marginTop: 0 }}>
           Trạng thái xác thực:{" "}
-          <span className={`badge ${accessToken ? "ok" : "err"}`}>
-            {accessToken ? "Đã đăng nhập" : "Chưa đăng nhập"}
+          <span className={`badge ${session ? "ok" : "err"}`}>
+            {session ? `Đã đăng nhập · ${session.username} (${session.role})` : "Chưa đăng nhập"}
           </span>
         </p>
 
-        <div className="grid">
+        {!session && <div className="grid">
           <form onSubmit={handleLogin}>
             <h3>Đăng nhập (<code>POST /login</code>)</h3>
             <label htmlFor="login-user">Tên đăng nhập hoặc Email</label>
@@ -192,7 +213,7 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
               Đăng ký
             </button>
           </form>
-        </div>
+        </div>}
 
         <div className="actions" style={{ marginTop: "1rem" }}>
           <button
@@ -209,28 +230,28 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
             disabled={loading}
             onClick={() => requestApi("/health/services")}
           >
-            Kiểm tra DB & Redis
+            Kiểm tra MySQL, Redis và MongoDB
           </button>
           <button
             type="button"
             className="secondary"
-            disabled={loading}
-            onClick={() => requestApi("/users/me", {}, accessToken)}
+            disabled={loading || !session}
+            onClick={() => requestApi("/users/me")}
           >
             Hồ sơ cá nhân (/users/me)
           </button>
-          <button
+          {session?.role === "admin" && <button
             type="button"
             className="secondary"
-            disabled={loading}
-            onClick={() => requestApi("/users/all", {}, accessToken)}
+            disabled={loading || !session}
+            onClick={() => requestApi("/users/all")}
           >
             Danh sách user (/users/all - Admin)
-          </button>
+          </button>}
           <button
             type="button"
             className="secondary"
-            disabled={loading}
+            disabled={loading || !session}
             onClick={handleRefresh}
           >
             Làm mới token (/token/refresh)
@@ -238,7 +259,7 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
           <button
             type="button"
             className="danger"
-            disabled={loading}
+            disabled={loading || !session}
             onClick={handleLogout}
           >
             Đăng xuất (/logout)
@@ -248,7 +269,7 @@ export default function AuthClientPanel({ apiBaseUrl }: AuthClientPanelProps) {
 
       <section className="card">
         <h3 style={{ marginBottom: "0.5rem" }}>Kết quả phản hồi từ API</h3>
-        <pre>{JSON.stringify(output, null, 2)}</pre>
+        <pre aria-live="polite">{typeof output === "string" ? output : JSON.stringify(output, null, 2)}</pre>
       </section>
     </>
   );

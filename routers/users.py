@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.user_model import User, get_db
@@ -45,7 +46,11 @@ def update_current_user(
     if payload.full_name is not None:
         current_user.full_name = payload.full_name
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email is already in use") from exc
     db.refresh(current_user)
     logger.info("Updated profile for user id=%s", current_user.id)
     return current_user
