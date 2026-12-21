@@ -60,17 +60,26 @@ auth_api_demo/
 
 ```powershell
 # Tạo .env từ mẫu (nếu chưa có)
-Copy-Item .env.example .env -ErrorAction SilentlyContinue
+if (-not (Test-Path .env)) {
+    Copy-Item .env.example .env
+}
 
 # Khởi chạy toàn bộ stack: MySQL + MongoDB + Redis + Backend + Frontend + Nginx
 docker compose up --build
 ```
 
-Truy cập qua **1 cổng duy nhất** (Nginx):
-- Frontend (Next.js 15): `http://localhost/` và `https://localhost/`
-- Backend API qua Proxy: `http://localhost/api/ping`
-- Swagger UI: `http://localhost/api/docs`
-- Services Health (SQL + Redis + MongoDB): `http://localhost/api/health/services`
+#### Truy cập ứng dụng qua Nginx
+
+Nginx là điểm truy cập chung cho giao diện và API. Nginx lắng nghe trên **cổng 80 (HTTP)** và **cổng 443 (HTTPS)**, chuyển các yêu cầu có tiền tố `/api/` đến FastAPI và phục vụ giao diện Next.js tại `/`.
+
+| Chức năng | HTTP | HTTPS |
+|---|---|---|
+| Giao diện Next.js 15 | [Trang chủ](http://localhost/) | [Trang chủ](https://localhost/) |
+| Kiểm tra phản hồi của FastAPI | [`/api/ping`](http://localhost/api/ping) | [`/api/ping`](https://localhost/api/ping) |
+| Xem và thử API bằng Swagger UI | [`/api/docs`](http://localhost/api/docs) | [`/api/docs`](https://localhost/api/docs) |
+| Kiểm tra kết nối MySQL, Redis và MongoDB | [`/api/health/services`](http://localhost/api/health/services) | [`/api/health/services`](https://localhost/api/health/services) |
+
+> Trong môi trường phát triển, Nginx mặc định dùng chứng chỉ tự ký cho `localhost`. Trình duyệt có thể hiển thị cảnh báo khi bạn truy cập qua HTTPS.
 
 ### 2. Chạy Production Stack
 
