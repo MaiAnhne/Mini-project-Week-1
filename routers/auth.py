@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.user_model import User, get_db
@@ -59,7 +60,11 @@ def register(payload: UserRegister, db: Session = Depends(get_db)) -> User:
         is_active=True,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Username or email is already registered") from exc
     db.refresh(user)
     logger.info("Registered new user id=%s username=%s", user.id, user.username)
     return user
@@ -161,14 +166,18 @@ def logout(
     body: LogoutRequest | None = Body(default=None),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
-    revoke_token(db, token_payload)
-
+    refresh_payload = None
     if body and body.refresh_token:
         try:
             refresh_payload = decode_token(body.refresh_token, expected_type="refresh")
-            revoke_token(db, refresh_payload)
         except HTTPException:
             logger.debug("Skipped revoking invalid or expired refresh token during logout")
+        if refresh_payload and refresh_payload["sub"] != token_payload["sub"]:
+            raise HTTPException(status_code=403, detail="Refresh token belongs to another user")
+
+    revoke_token(db, token_payload)
+    if refresh_payload:
+        revoke_token(db, refresh_payload)
 
     logger.info("User sub=%s logged out", token_payload.get("sub"))
     return MessageResponse(

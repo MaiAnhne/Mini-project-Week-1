@@ -290,3 +290,39 @@ def test_revoked_token_cleanup_and_cors_configuration():
         assert "active-jti-1" in remaining_after_revoke
     finally:
         db.close()
+
+
+def test_password_bytes_and_logout_ownership(client: TestClient):
+    tokens = []
+    for name in ("alice", "bob"):
+        data = {"username": name, "password": "\u00e9" * 36, "email": f"{name}@example.com"}
+        if name == "alice":
+            oversized = dict(data, password=data["password"] + "a")
+            assert client.post("/register", json=oversized).status_code == 422
+        assert client.post("/register", json=data).status_code == 201
+        if name == "alice":
+            assert client.post("/login", json=oversized).status_code == 422
+        tokens.append(client.post("/login", json=data).json())
+
+    headers = {"Authorization": f"Bearer {tokens[0]['access_token']}"}
+    body = {"refresh_token": tokens[1]["refresh_token"]}
+    assert client.post("/logout", headers=headers, json=body).status_code == 403
+    assert client.get("/users/me", headers=headers).status_code == 200
+    assert client.post("/token/refresh", json=body).status_code == 200
+
+
+def test_commit_conflicts(client: TestClient, monkeypatch):
+    from unittest.mock import Mock
+    from sqlalchemy.exc import IntegrityError
+
+    data = {"username": "alice", "password": "password", "email": "alice@example.com"}
+    assert client.post("/register", json=data).status_code == 201
+    token = client.post("/login", json=data).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    rollback = Mock()
+    monkeypatch.setattr(TestingSessionLocal.class_, "rollback", rollback)
+    monkeypatch.setattr(TestingSessionLocal.class_, "commit", Mock(side_effect=IntegrityError(None, None, Exception())))
+    data.update(username="bob", email="bob@example.com")
+    assert client.post("/register", json=data).status_code == 409
+    assert client.put("/users/me", headers=headers, json={"email": data["email"]}).status_code == 409
+    assert rollback.call_count == 2
