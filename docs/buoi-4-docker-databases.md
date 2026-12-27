@@ -1,12 +1,14 @@
 # Buổi 4: Docker Database Services (MySQL, MongoDB, Redis)
 
+Xem [luồng sản phẩm và cách kiểm thử](t2-sieu-thi.md) để kiểm tra dữ liệu thật sau khi các dịch vụ báo healthy.
+
 ## 1. Các dịch vụ Database & Volume Persist
 
 | Service | Container Name | Image | Port | Named Volume | Mục đích |
 |---|---|---|---|---|---|
 | `mysql` | `auth_mysql` | `mysql:8.0` | `3306` | `mysql_data:/var/lib/mysql` | Lưu Users & RevokedTokens |
-| `mongodb` | `auth_mongodb` | `mongo:7` | `27017` | `mongo_data:/data/db` | Lưu dữ liệu NoSQL / audit logs |
-| `redis` | `auth_redis` | `redis:7-alpine` | `6379` | `redis_data:/data` | Cache & healthcheck (`appendonly yes`) |
+| `mongodb` | `auth_mongodb` | `mongo:7` | `27017` | `mongo_data:/data/db` | Bản sao sản phẩm, sync_logs, sync_locks |
+| `redis` | `auth_redis` | `redis:7-alpine` | `6379` | `redis_data:/data` | Danh sách sản phẩm và trạng thái JWT |
 
 ## 2. Kết nối từ Backend qua Container Name
 
