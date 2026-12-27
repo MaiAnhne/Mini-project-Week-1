@@ -19,6 +19,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from models.user_model import SessionLocal, User, init_db
 from routers.auth import router as auth_router
+import asyncio
+from utils.product_sync import schedule
+from routers.products import router as products_router
+from routers.projects import router as projects_router
 from routers.users import router as users_router
 from utils.jwt_handler import cleanup_expired_revoked_tokens
 from utils.password_hash import hash_password
@@ -27,7 +31,7 @@ from utils.services_check import check_all_services
 load_dotenv()
 
 
-def configure_logging() -> logging.Logger: #Cấu hình logging
+def configure_logging() -> logging.Logger:  # Cấu hình ghi nhật ký
     log_dir = Path("logs")
     log_dir.mkdir(exist_ok=True)
 
@@ -60,7 +64,7 @@ def configure_logging() -> logging.Logger: #Cấu hình logging
 logger = configure_logging()
 
 
-def seed_default_admin() -> None: #Tự tạo nếu chưa có admin
+def seed_default_admin() -> None:  # Tạo tài khoản quản trị nếu hệ thống chưa có
     admin_username = os.getenv("DEFAULT_ADMIN_USERNAME", "admin")
     admin_email = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@example.com")
     admin_password = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin@123")
@@ -86,7 +90,7 @@ def seed_default_admin() -> None: #Tự tạo nếu chưa có admin
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]: #Khởi tạo db
+async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:  # Khởi tạo cơ sở dữ liệu và quản lý tác vụ đồng bộ
     init_db()
     seed_default_admin()
     db = SessionLocal()
@@ -95,11 +99,17 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]: #Khởi tạo db
     finally:
         db.close()
     logger.info("Auth API Demo startup complete")
-    yield
-    logger.info("Auth API Demo shutdown complete")
+    job = asyncio.create_task(schedule()) if os.getenv("MONGO_URI") else None
+    try:
+        yield
+    finally:
+        if job:
+            job.cancel()
+            await asyncio.gather(job, return_exceptions=True)
+        logger.info("Auth API Demo shutdown complete")
 
 
-def parse_cors_origins(raw_origins: str | None = None) -> list[str]: #Đọc cấu hình
+def parse_cors_origins(raw_origins: str | None = None) -> list[str]:  # Đọc danh sách nguồn được phép truy cập qua CORS
     value = raw_origins if raw_origins is not None else os.getenv("CORS_ALLOW_ORIGINS", "*")
     origins = [origin.strip() for origin in value.split(",") if origin.strip()]
     return origins or ["*"]
@@ -127,7 +137,7 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def request_logging_middleware(request: Request, call_next): #Ghi log
+async def request_logging_middleware(request: Request, call_next):  # Ghi nhật ký yêu cầu và thời gian xử lý
     request_id = str(uuid.uuid4())[:8]
     request.state.request_id = request_id
     start = time.perf_counter()
@@ -175,7 +185,7 @@ def _build_error_response(
     )
 
 
-@app.exception_handler(StarletteHTTPException) #Xử lý lỗi HTTP
+@app.exception_handler(StarletteHTTPException)  # Xử lý lỗi HTTP
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     return _build_error_response(
         request=request,
@@ -213,7 +223,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
-@app.get("/ping", tags=["Health"], summary="Check server health") #Kiểm tra server sống
+@app.get("/ping", tags=["Health"], summary="Check server health")  # Kiểm tra máy chủ có phản hồi hay không
 def ping() -> dict[str, str]:
     return {
         "status": "ok",
@@ -223,10 +233,12 @@ def ping() -> dict[str, str]:
     }
 
 
-@app.get("/health/services", tags=["Health"], summary="Kiểm tra kết nối DB, Redis và MongoDB") #Kiểm tra kết nối các dịch vụ dữ liệu
+@app.get("/health/services", tags=["Health"], summary="Kiểm tra kết nối DB, Redis và MongoDB")  # Kiểm tra kết nối các dịch vụ dữ liệu
 def health_services() -> dict[str, object]:
     return check_all_services()
 
 
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(projects_router)
+app.include_router(products_router)
