@@ -13,7 +13,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import ExpiredSignatureError, InvalidTokenError
 from sqlalchemy.orm import Session
 
-from models.user_model import RevokedToken, User, get_db
+from models.user_model import RefreshToken, RevokedToken, User, get_db
+
+from utils import cache
 
 load_dotenv()
 
@@ -29,7 +31,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def _create_token( #Tạo access token
+def _create_token(  # Tạo mã truy cập hoặc mã làm mới
     subject: str,
     token_type: str,
     expires_delta: timedelta,
@@ -45,7 +47,10 @@ def _create_token( #Tạo access token
     }
     if extra_claims:
         payload.update(extra_claims)
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    cache.call("set", "jwt:" + payload["jti"], token_type + ":" + subject,
+               exat=int(payload["exp"].timestamp()))
+    return token
 
 
 def create_access_token(
@@ -77,7 +82,7 @@ def create_refresh_token(
         extra_claims={"username": username, "role": role},
     )
 
-#Giải mã, kiểm tra, hạn dùng, loại token
+# Giải mã và kiểm tra chữ ký, thời hạn và loại token
 def decode_token(token: str, expected_type: str | None = None) -> dict[str, Any]:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -111,10 +116,12 @@ def decode_token(token: str, expected_type: str | None = None) -> dict[str, Any]
     return payload
 
 
-def is_token_revoked(db: Session, jti: str) -> bool: #Kiểm tra token bị thu hồi chưa
+def is_token_revoked(db: Session, jti: str) -> bool:  # Kiểm tra token bị thu hồi chưa
+    if cache.call("get", "jwt:" + jti) == "revoked":
+        return True
     return db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None
 
-#Dọn dẹp token hết hạn
+# Dọn dẹp token hết hạn
 def cleanup_expired_revoked_tokens(db: Session, *, commit: bool = True) -> int:
     now = datetime.now(timezone.utc)
     deleted = (
@@ -145,7 +152,11 @@ def revoke_token(db: Session, payload: dict[str, Any]) -> None:
         expires_at=expires_at,
     )
     db.add(revoked)
+    if payload.get("type") == "refresh":
+        db.query(RefreshToken).filter_by(jti=jti).update({"revoked": True})
     db.commit()
+    if expires_at:
+        cache.call("set", "jwt:" + jti, "revoked", exat=int(exp_ts))
     logger.info("Revoked %s token jti=%s for sub=%s", revoked.token_type, jti, payload.get("sub"))
 
 
@@ -175,7 +186,7 @@ def get_current_token_payload(
     return payload
 
 
-def get_current_user( #Đọc HA trả về user
+def get_current_user(  # Tìm người dùng từ mã truy cập đã xác thực
     payload: dict[str, Any] = Depends(get_current_token_payload),
     db: Session = Depends(get_db),
 ) -> User:

@@ -15,9 +15,9 @@ def validate_password_bytes(value: str) -> str:
 BcryptPassword = Annotated[str, AfterValidator(validate_password_bytes)]
 
 
-class UserRegister(BaseModel): #Body của /register
+class UserRegister(BaseModel):  # Dữ liệu đăng ký tài khoản
     username: str = Field(..., min_length=3, max_length=50, examples=["johndoe"])
-    email: EmailStr = Field(..., examples=["johndoe@example.com"])
+    email: EmailStr = Field(..., max_length=100, examples=["johndoe@example.com"])
     password: BcryptPassword = Field(..., min_length=6, max_length=72, examples=["Secret@123"])
     full_name: str | None = Field(default=None, max_length=100, examples=["John Doe"])
 
@@ -30,18 +30,18 @@ class UserRegister(BaseModel): #Body của /register
         return cleaned
 
 
-class UserLogin(BaseModel): #BOdy của /login
+class UserLogin(BaseModel):  # Dữ liệu đăng nhập
     username: str = Field(..., min_length=1, examples=["johndoe"])
     password: BcryptPassword = Field(..., min_length=1, max_length=72, examples=["Secret@123"])
 
 
 class UserUpdate(BaseModel): 
     full_name: str | None = Field(default=None, max_length=100)
-    email: EmailStr | None = None
+    email: EmailStr | None = Field(None, max_length=100)
 
 
 class UserRoleUpdate(BaseModel):
-    role: Literal["user", "admin"]
+    role: Literal["user", "admin", "staff", "customer"]
 
 
 class UserResponse(BaseModel):

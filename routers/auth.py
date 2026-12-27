@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Request, Body, Depends, HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from models.user_model import User, get_db
+from models.user_model import RefreshToken, User, get_db
 from schemas.token_schema import (
     AccessTokenResponse,
     LogoutRequest,
@@ -75,7 +76,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)) -> User:
     response_model=TokenResponse,
     summary="Authenticate user and issue access & refresh tokens",
 )
-def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
+def login(request: Request, payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
     identifier = payload.username.strip()
     user = (
         db.query(User)
@@ -98,6 +99,14 @@ def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
 
     access_token = create_access_token(user_id=user.id, username=user.username, role=user.role)
     refresh_token = create_refresh_token(user_id=user.id, username=user.username, role=user.role)
+    claims = decode_token(refresh_token)
+    db.add(RefreshToken(
+        user_id=user.id, jti=claims["jti"],
+        expired_at=datetime.fromtimestamp(claims["exp"], timezone.utc),
+        ip_address=request.client.host[:45] if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:512],
+    ))
+    db.commit()
     logger.info("User logged in id=%s username=%s", user.id, user.username)
 
     return TokenResponse(
@@ -118,7 +127,9 @@ def refresh_access_token(
     db: Session = Depends(get_db),
 ) -> AccessTokenResponse:
     decoded = decode_token(payload.refresh_token, expected_type="refresh")
-    if is_token_revoked(db, decoded["jti"]):
+    session = db.query(RefreshToken).filter_by(jti=decoded["jti"]).first()
+    if (not session or session.revoked or str(session.user_id) != decoded["sub"]
+            or is_token_revoked(db, decoded["jti"])):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token has been revoked",
