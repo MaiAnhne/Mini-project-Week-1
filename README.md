@@ -2,6 +2,24 @@
 
 Hệ thống Authentication & User Management đầy đủ gồm **FastAPI Backend**, **Next.js 15 Frontend (SSR + CSR)**, **MySQL / MongoDB / Redis**, **Nginx Reverse Proxy (HTTP 80 & HTTPS 443)** và **CI/CD GitHub Actions**.
 
+Thực hành [CRUD dự án và Alembic](docs/t2-database.md) và [quản lý sản phẩm siêu thị, phân quyền, cache, đồng bộ và benchmark](docs/t2-sieu-thi.md).
+
+## Giao diện siêu thị
+
+Mở [Chợ Xanh](http://localhost/) và đăng nhập để xem tồn kho, tìm sản phẩm theo tên hoặc SKU và lọc theo danh mục. Tài khoản staff và admin có thể tạo danh mục, thêm và sửa sản phẩm. Chỉ admin có thể xóa. Đăng ký tài khoản và kiểm tra kết nối tại [trang demo](http://localhost/demo).
+
+## API sản phẩm siêu thị
+
+Sau khi khởi động Docker Compose, mở [Swagger](http://localhost/api/docs), đăng nhập bằng `POST /login` và nhập access token vào **Authorize**. Các đường dẫn dưới đây dùng trực tiếp trong FastAPI. Khi gọi qua Nginx, thêm tiền tố `/api`.
+
+| Thao tác | Vai trò được phép |
+| --- | --- |
+| `GET /products`, `GET /products/{id}`, `GET /categories` | user, customer, staff, admin |
+| `POST /categories`, `POST /products`, `PUT /products/{id}` | staff, admin |
+| `DELETE /products/{id}` | admin |
+
+MySQL lưu dữ liệu gốc. Redis cache danh sách trong 30 giây và lưu trạng thái JWT theo hạn token. Backend đồng bộ sản phẩm sang MongoDB mỗi ngày và ghi `sync_logs`. Chạy `docker compose exec backend python -m scripts.benchmark_products` trên môi trường dev đã đặt `DEFAULT_ADMIN_PASSWORD` để so sánh 20 cặp MISS/HIT.
+
 ## Tổng quan kiến trúc hệ thống
 
 ```text

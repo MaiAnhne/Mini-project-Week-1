@@ -1,18 +1,18 @@
 # Buổi 1: Dockerfile đầu tiên cho Python FastAPI
 FROM python:3.12-slim
 
-# Tránh tạo file .pyc và giúp log xuất thẳng ra stdout/stderr
+# Không tạo tệp .pyc và ghi nhật ký trực tiếp ra stdout và stderr
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# Cài dependencies trước để tận dụng Docker layer cache
+# Cài thư viện trước khi sao chép mã nguồn để Docker có thể dùng lại lớp này
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
-# Copy source code Backend
+# Sao chép mã nguồn backend
 COPY . .
 
 EXPOSE 8000
