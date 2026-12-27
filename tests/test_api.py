@@ -6,17 +6,20 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
 
 TEST_DB_PATH = Path(tempfile.gettempdir()) / "auth_api_demo_pytest.db"
+os.environ["REDIS_URL"] = os.environ["MONGO_URI"] = ""
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH.as_posix()}"
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-at-least-32-chars"
 
 from main import app, parse_cors_origins, seed_default_admin  # noqa: E402
-from models.user_model import Base, RevokedToken, engine as app_engine, get_db  # noqa: E402
+from models.user_model import Base, RevokedToken, engine as app_engine, get_db, init_db  # noqa: E402
 from utils import (  # noqa: E402
     cleanup_expired_revoked_tokens,
     create_access_token,
@@ -47,7 +50,9 @@ app.dependency_overrides[get_db] = override_get_db
 @pytest.fixture(autouse=True)
 def setup_database():
     Base.metadata.drop_all(bind=test_engine)
-    Base.metadata.create_all(bind=test_engine)
+    with test_engine.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
+    init_db()
     import main as main_module
 
     original_session = main_module.SessionLocal
@@ -326,3 +331,101 @@ def test_commit_conflicts(client: TestClient, monkeypatch):
     assert client.post("/register", json=data).status_code == 409
     assert client.put("/users/me", headers=headers, json={"email": data["email"]}).status_code == 409
     assert rollback.call_count == 2
+
+
+def test_upgrade_0003_with_existing_image_and_empty_roles():
+    config = Config("alembic.ini")
+    with create_engine("sqlite://").begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0003")
+        sql = connection.exec_driver_sql
+        for table in ("role_permissions", "permissions", "roles"):
+            sql(f"DELETE FROM {table}")
+        sql("ALTER TABLE products ADD COLUMN image_url VARCHAR(1024)")
+        sql("INSERT INTO products (sku,name,slug,price,stock,status,image_url) "
+            "VALUES ('A','Tea','tea',1,2,'active','tea.jpg')")
+        command.upgrade(config, "head")
+        assert sql("SELECT image_url FROM products").scalar_one() == "tea.jpg"
+        assert sql("SELECT count(*) FROM role_permissions").scalar_one() == 9
+        command.check(config)
+
+
+def test_upgrade_legacy_schema_and_rollback():
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    with create_engine("sqlite://").begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0001")
+        connection.exec_driver_sql("DROP TABLE alembic_version")
+        connection.exec_driver_sql(
+            "INSERT INTO revoked_tokens (jti, token_type, revoked_at) "
+            "VALUES ('legacy', 'access', CURRENT_TIMESTAMP)"
+        )
+        command.upgrade(config, "head")
+        command.check(config)
+        command.downgrade(config, "0001")
+        assert set(inspect(connection).get_table_names()) == {
+            "users", "revoked_tokens", "alembic_version"
+        }
+        command.upgrade(config, "head")
+        assert connection.exec_driver_sql("SELECT jti FROM revoked_tokens").scalar_one() == "legacy"
+
+
+def test_product_permissions_and_crud(client):
+    credentials = {"username": "buyer", "password": "Password@123"}
+    uid = client.post("/register", json={**credentials, "email": "buyer@example.com"}).json()["id"]
+
+    def login(data):
+        token = client.post("/login", json=data).json()["access_token"]
+        return {"Authorization": "Bearer " + token}
+
+    buyer = login(credentials)
+    admin = login({"username": "admin", "password": "Admin@123"})
+    data = {"sku": "T1", "slug": "tea", "name": "Tea", "price": "1.25"}
+    assert client.get("/products").status_code == 401
+    assert client.get("/products", headers=buyer).headers["X-Cache"] == "BYPASS"
+    assert client.post("/products", headers=buyer, json=data).status_code == 403
+    assert client.patch(f"/users/{uid}/role", headers=admin, json={"role": "staff"}).status_code == 200
+    category = client.post("/categories", headers=buyer, json={"name": "Tea", "slug": "tea"})
+    assert category.status_code == 201
+    data["category_id"] = category.json()["id"]
+    assert client.get("/categories", headers=buyer).json() == [
+        {"id": data["category_id"], "name": "Tea", "parent_id": None}
+    ]
+    created = client.post("/products", headers=buyer, json=data)
+    assert created.status_code == 201
+    url = "/products/" + str(created.json()["id"])
+    assert client.post("/products", headers=buyer, json=data).status_code == 409
+    assert client.put(url, headers=buyer, json={**data, "stock": -1}).status_code == 422
+    assert client.put(url, headers=buyer, json={**data, "stock": 12}).status_code == 200
+    assert client.get(url, headers=buyer).json()["stock"] == 12
+    assert client.delete(url, headers=buyer).status_code == 403
+    assert client.delete(url, headers=admin).status_code == 204
+    assert client.get(url, headers=buyer).status_code == 404
+
+
+def test_project_permissions_and_crud(client):
+    def account(name):
+        credentials = {"username": name, "password": "Password@123"}
+        user = client.post("/register", json=dict(credentials, email=f"{name}@example.com")).json()
+        token = client.post("/login", json=credentials).json()["access_token"]
+        return user["id"], {"Authorization": f"Bearer {token}"}
+
+    owner_id, owner = account("owner")
+    member_id, member = account("member")
+    _, outsider = account("outsider")
+    body = {"name": " Demo ", "member_ids": [member_id, member_id]}
+    result = client.post("/projects", headers=owner, json=body)
+    assert result.status_code == 201
+    project = result.json()
+    assert project == dict(id=project["id"], owner_id=owner_id, member_ids=[member_id], name="Demo")
+    path = f"/projects/{project['id']}"
+    assert client.get("/projects", headers=member).json() == [project]
+    assert client.get(path, headers=outsider).status_code == 404
+    assert client.put(path, headers=member, json=body).status_code == 404
+    assert client.delete(path, headers=member).status_code == 404
+    assert client.put(path, headers=owner, json=dict(body, member_ids=[999])).status_code == 422
+    assert client.get(path, headers=member).json() == project
+    assert client.put(path, headers=owner, json={"name": "New"}).json()["name"] == "New"
+    assert client.get(path, headers=member).status_code == 404
+    assert client.delete(path, headers=owner).status_code == 204
+    assert client.get(path, headers=owner).status_code == 404
