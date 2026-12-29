@@ -1,131 +1,60 @@
-# Auth API Demo — Fullstack FastAPI + Next.js 15 + Docker DevOps
+# Mini Projects · Bài tập thực tập
 
-Hệ thống Authentication & User Management đầy đủ gồm **FastAPI Backend**, **Next.js 15 Frontend (SSR + CSR)**, **MySQL / MongoDB / Redis**, **Nginx Reverse Proxy (HTTP 80 & HTTPS 443)** và **CI/CD GitHub Actions**.
+Mỗi tuần là một Git submodule có nhánh main, mã nguồn, hướng dẫn và CI riêng. Repo tổng ghim phiên bản của từng tuần để người khác có thể lấy đúng bản đã kiểm thử.
 
-Thực hành [CRUD dự án và Alembic](docs/t2-database.md) và [quản lý sản phẩm siêu thị, phân quyền, cache, đồng bộ và benchmark](docs/t2-sieu-thi.md).
+| STT | Tuần | Mảng kiến thức | Công nghệ / Kỹ thuật sử dụng | Ghi chú ứng dụng thực tế | Bài tập |
+|---|---|---|---|---|---|
+| 1 | [01](https://github.com/MaiAnhne/mini-project-week-01) | Môi trường và kiến thức web | Python, HTTP, FastAPI, Pydantic, JWT | REST API, xác thực và xử lý lỗi | Đăng ký, đăng nhập, làm mới và thu hồi token |
+| 2 | [02](https://github.com/MaiAnhne/mini-project-week-02) | DevOps và Docker | Compose, Dockerfile, Nginx, Gunicorn | Đóng gói frontend và backend cho dev và production | Triển khai API, frontend, MySQL, MongoDB và Redis |
+| 3 | [03](https://github.com/MaiAnhne/mini-project-week-03) | Database Layer | SQLAlchemy, MySQL, Redis, PyMongo, Alembic | Phân quyền, cache và đồng bộ dữ liệu | CRUD sản phẩm, cache JWT và đồng bộ sang MongoDB hằng ngày |
 
-## Giao diện siêu thị
-
-Mở [Chợ Xanh](http://localhost/) và đăng nhập để xem tồn kho, tìm sản phẩm theo tên hoặc SKU và lọc theo danh mục. Tài khoản staff và admin có thể tạo danh mục, thêm và sửa sản phẩm. Chỉ admin có thể xóa. Đăng ký tài khoản và kiểm tra kết nối tại [trang demo](http://localhost/demo).
-
-## API sản phẩm siêu thị
-
-Sau khi khởi động Docker Compose, mở [Swagger](http://localhost/api/docs), đăng nhập bằng `POST /login` và nhập access token vào **Authorize**. Các đường dẫn dưới đây dùng trực tiếp trong FastAPI. Khi gọi qua Nginx, thêm tiền tố `/api`.
-
-| Thao tác | Vai trò được phép |
-| --- | --- |
-| `GET /products`, `GET /products/{id}`, `GET /categories` | user, customer, staff, admin |
-| `POST /categories`, `POST /products`, `PUT /products/{id}` | staff, admin |
-| `DELETE /products/{id}` | admin |
-
-MySQL lưu dữ liệu gốc. Redis cache danh sách trong 30 giây và lưu trạng thái JWT theo hạn token. Backend đồng bộ sản phẩm sang MongoDB mỗi ngày và ghi `sync_logs`. Chạy `docker compose exec backend python -m scripts.benchmark_products` trên môi trường dev đã đặt `DEFAULT_ADMIN_PASSWORD` để so sánh 20 cặp MISS/HIT.
-
-## Tổng quan kiến trúc hệ thống
+## Cấu trúc
 
 ```text
-Browser / Client
-       │  (Port 80 HTTP / Port 443 HTTPS)
-       ▼
-┌────────────────────────────────────────────────────────┐
-│               Nginx Reverse Proxy (auth_nginx)         │
-│   /      ──► frontend:3000 (Next.js 15 SSR + CSR)      │
-│   /api/  ──► backend:8000  (FastAPI + Gunicorn/Uvicorn)│
-└──────────────┬─────────────────────────┬───────────────┘
-               │                         │
-               ▼ (app_network)           ▼ (app_network)
-     ┌──────────────────┐      ┌─────────────────────────┐
-     │ Next.js 15 (SSR) │─────►│ FastAPI Backend         │
-     │ INTERNAL_API_URL │      │ /ping, /health/services │
-     └──────────────────┘      └────┬───────┬───────┬────┘
-                                    │       │       │
-                    ┌───────────────┘       │       └──────────────┐
-                    ▼                       ▼                      ▼
-           MySQL 8.0 (:3306)        MongoDB 7 (:27017)      Redis 7 (:6379)
-         (volume: mysql_data)     (volume: mongo_data)    (volume: redis_data)
+Mini-project-Week-1/
+├── .gitmodules
+├── README.md
+├── week-01/   README.md và src/
+├── week-02/   README.md và src/
+└── week-03/   README.md và src/
 ```
 
-## Cấu trúc thư mục dự án
-
-```text
-auth_api_demo/
-├── main.py                      # FastAPI app, logging, CORS, exception handlers, /ping, /health/services
-├── gunicorn.conf.py             # Gunicorn UvicornWorker + rotating access/error logs
-├── routers/                     # /register, /login, /token/refresh, /logout, /users/*
-├── schemas/                     # Pydantic schemas
-├── models/                      # SQLAlchemy User & RevokedToken (SQLite local / MySQL Docker)
-├── utils/                       # JWT handler, bcrypt hashing, DB/Redis/MongoDB health checks
-├── tests/test_api.py            # Automated pytest suite
-├── Dockerfile                   # First FastAPI Dockerfile (Buổi 1)
-├── Dockerfile.dev               # Backend dev image (uvicorn --reload)
-├── Dockerfile.prod              # Backend prod multi-stage image (non-root + Gunicorn)
-├── frontend/                    # Next.js 15 App Router (SSR + CSR)
-│   ├── Dockerfile.dev           # Frontend dev image (next dev)
-│   ├── Dockerfile.prod          # Frontend prod 3-stage standalone image
-│   └── src/
-├── database/                    # init.sql, backup.ps1, restore.ps1
-├── nginx/                       # Reverse proxy config (HTTP 80 + SSL/TLS 443)
-├── scripts/                     # push_dockerhub.ps1, monitor.ps1
-├── .github/workflows/ci-cd.yml  # GitHub Actions CI/CD Basic
-├── docker-compose.yml           # Full stack Development (1 command)
-├── docker-compose.prod.yml      # Full stack Production (1 command)
-├── render.yaml                  # Render Blueprint deployment
-└── docs/                        # Tài liệu chi tiết từ Buổi 1 -> Buổi 8
-```
-
-## Hướng dẫn chạy nhanh (1 lệnh Docker Compose)
-
-### 1. Chạy toàn bộ hệ thống (Development)
+## Lấy mã nguồn
 
 ```powershell
-# Tạo .env từ mẫu (nếu chưa có)
-if (-not (Test-Path .env)) {
-    Copy-Item .env.example .env
-}
-
-# Khởi chạy toàn bộ stack: MySQL + MongoDB + Redis + Backend + Frontend + Nginx
-docker compose up --build
+git clone --recurse-submodules https://github.com/MaiAnhne/Mini-project-Week-1.git
+cd Mini-project-Week-1
+git submodule status
 ```
 
-#### Truy cập ứng dụng qua Nginx
-
-Nginx là điểm truy cập chung cho giao diện và API. Nginx lắng nghe trên **cổng 80 (HTTP)** và **cổng 443 (HTTPS)**, chuyển các yêu cầu có tiền tố `/api/` đến FastAPI và phục vụ giao diện Next.js tại `/`.
-
-| Chức năng | HTTP | HTTPS |
-|---|---|---|
-| Giao diện Next.js 15 | [Trang chủ](http://localhost/) | [Trang chủ](https://localhost/) |
-| Kiểm tra phản hồi của FastAPI | [`/api/ping`](http://localhost/api/ping) | [`/api/ping`](https://localhost/api/ping) |
-| Xem và thử API bằng Swagger UI | [`/api/docs`](http://localhost/api/docs) | [`/api/docs`](https://localhost/api/docs) |
-| Kiểm tra kết nối MySQL, Redis và MongoDB | [`/api/health/services`](http://localhost/api/health/services) | [`/api/health/services`](https://localhost/api/health/services) |
-
-> Trong môi trường phát triển, Nginx mặc định dùng chứng chỉ tự ký cho `localhost`. Trình duyệt có thể hiển thị cảnh báo khi bạn truy cập qua HTTPS.
-
-### 2. Chạy Production Stack
+Nếu đã clone, kiểm tra các thay đổi cục bộ trước rồi chạy các lệnh sau trên nhánh đã có cấu trúc mới.
 
 ```powershell
-Copy-Item .env.prod.example .env.prod
-# Cập nhật SECRET_KEY và passwords trong .env.prod
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+git pull --ff-only
+git submodule sync --recursive
+git submodule update --init --recursive
 ```
 
-### 3. Backup, Restore & Monitoring
+## Chạy bài tập
+
+Mở README trong thư mục tuần tương ứng. Chạy lệnh từ thư mục mã nguồn của tuần, không chạy Docker Compose ở repo tổng. Tạo cấu hình riêng từ tệp mẫu của mỗi tuần và giữ bí mật ngoài Git.
+
+- Tuần 1 dùng FastAPI độc lập.
+- Tuần 2 và 3 sử dụng cùng tên container và cổng. Dừng stack cũ trước khi đổi tuần. Dùng tên dự án Compose riêng như `docker compose -p week02 up -d --build` và `docker compose -p week03 up -d --build` để tách volume. Nếu cần dùng lại volume cũ, giữ đúng tên dự án Compose đã tạo volume đó.
+
+## Quy trình cập nhật
+
+1. Trong repo tuần, kiểm tra `git status`, chuyển sang main, cập nhật và tạo nhánh tính năng. Sau khi clone repo tổng, submodule có thể ở detached HEAD.
+2. Commit, push nhánh và tạo Pull Request tại repo tuần. Sau khi merge vào main, kiểm tra CI.
+3. Tại repo tổng, khi các thư mục liên quan đã sạch, cập nhật đúng tuần và duyệt thay đổi. Ví dụ với tuần 3.
 
 ```powershell
-# Giám sát container, healthcheck & logs
-.\scripts\monitor.ps1
-
-# Backup / Restore MySQL, MongoDB, Redis
-.\database\backup.ps1
-.\database\restore.ps1 -BackupFolder .\database\backups\<timestamp>
+git switch -c chore/update-week-03
+git submodule update --remote --checkout week-03
+git diff --submodule
+git add week-03
+git commit -m "chore: Cập nhật phiên bản tuần 03"
+git push -u origin chore/update-week-03
 ```
 
-### 4. Chạy Local Không Cần Docker (Backend & Frontend)
-
-```powershell
-# Backend tests
-.\.venv\Scripts\python.exe -m pytest -v
-
-# Frontend production build
-cd frontend
-npm install
-npm run build
-```
+Tạo Pull Request vào develop rồi từ develop vào main. Workflow repo tổng kiểm tra từng commit tham chiếu và cấu trúc thư mục. Workflow mỗi tuần kiểm thử ứng dụng ở repo tương ứng.
