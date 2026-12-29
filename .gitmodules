@@ -1,0 +1,12 @@
+[submodule "week-01"]
+	path = week-01
+	url = https://github.com/MaiAnhne/mini-project-week-01.git
+	branch = main
+[submodule "week-02"]
+	path = week-02
+	url = https://github.com/MaiAnhne/mini-project-week-02.git
+	branch = main
+[submodule "week-03"]
+	path = week-03
+	url = https://github.com/MaiAnhne/mini-project-week-03.git
+	branch = main
