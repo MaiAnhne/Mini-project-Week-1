@@ -2,14 +2,14 @@
 
 Bốn tuần thực hành theo từng bước xây dựng một ứng dụng web, từ xác thực người dùng bằng JWT đến triển khai bằng Docker và quản lý hàng hóa trong siêu thị **Chợ Xanh**.
 
-Tuần 4 dùng API của tuần 1. Để trải nghiệm ứng dụng siêu thị, hãy chạy thẳng **tuần 3**. Không cần cài Python hay Node.js trên máy khi chạy bằng Docker.
+Tuần 4 dùng API tuần 1 cho hồ sơ và API tuần 3 cho dashboard. Để trải nghiệm ứng dụng siêu thị, hãy chạy thẳng **tuần 3**. Không cần cài Python hay Node.js trên máy khi chạy bằng Docker.
 
 | Tuần | Nội dung thực hành | Tài liệu |
 | --- | --- | --- |
 | 1 · API | Đăng ký, đăng nhập và phân quyền với FastAPI, JWT và SQLite | [Thử API bằng Swagger](https://github.com/MaiAnhne/mini-project-week-01/blob/main/src/README.md) |
 | 2 · Docker | Chạy giao diện, API và các dịch vụ dữ liệu qua Nginx | [Docker Compose và triển khai](https://github.com/MaiAnhne/mini-project-week-02/tree/main/src/docs) |
 | 3 · Cơ sở dữ liệu | Quản lý sản phẩm trong MySQL, lưu đệm bằng Redis và đồng bộ sang MongoDB | [SQLAlchemy và Alembic](https://github.com/MaiAnhne/mini-project-week-03/blob/main/src/docs/t3-database.md) · [Kiểm thử Chợ Xanh](https://github.com/MaiAnhne/mini-project-week-03/blob/main/src/docs/t3-sieu-thi.md) |
-| 4 · Next.js 15 (buổi 1–2) | App Router, React Hooks, Axios, SSR/CSR và xác thực JWT | [Giao diện tài khoản](https://github.com/MaiAnhne/mini-project-week-04#readme) |
+| 4 · Next.js 15 (buổi 1–3) | App Router, React Hooks, JWT và dashboard quản lý kho | [Hướng dẫn tuần 4](https://github.com/MaiAnhne/mini-project-week-04#readme) |
 
 ## Tải mã nguồn
 
@@ -124,6 +124,20 @@ npm run dev
 ```
 
 Mở [Đăng nhập](http://localhost:3000/login) và chọn Đăng ký nếu chưa có tài khoản. Sau khi đăng nhập, trang được bảo vệ `/dashboard` hiển thị hồ sơ lấy từ FastAPI tuần 1. Đăng xuất rồi mở lại trang để kiểm tra chuyển hướng.
+
+## Chạy dashboard quản lý kho · Tuần 4, buổi 3
+
+Khởi động Chợ Xanh theo hướng dẫn tuần 3. Dùng Node.js 22 và mở PowerShell mới tại thư mục `Weekly-mini-projects`. Nếu giao diện buổi 2 đang chạy, dừng bằng Ctrl+C trước khi chuyển chế độ.
+
+```powershell
+cd week-04/src/frontend
+npm ci
+$env:API_BASE_URL = "http://127.0.0.1/api"
+$env:WEEK01_AUTH_ONLY = "false"
+npm run dev
+```
+
+Mở [Dashboard](http://localhost:3000/dashboard) và đăng nhập bằng tài khoản tuần 3. Thử lọc các mặt hàng sắp hết hoặc chuyển giao diện sáng và tối. Các biến trên chỉ áp dụng trong cửa sổ PowerShell hiện tại.
 
 ## Khi gặp lỗi
 
