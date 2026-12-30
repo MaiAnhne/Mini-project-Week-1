@@ -1,27 +1,28 @@
 # Weekly Mini Projects
 
-Ba bài thực hành theo từng bước xây dựng một ứng dụng web, từ xác thực người dùng bằng JWT đến triển khai bằng Docker và quản lý hàng hóa trong siêu thị **Chợ Xanh**.
+Bốn tuần thực hành theo từng bước xây dựng một ứng dụng web, từ xác thực người dùng bằng JWT đến triển khai bằng Docker và quản lý hàng hóa trong siêu thị **Chợ Xanh**.
 
-Mỗi tuần là một dự án độc lập. Để trải nghiệm ứng dụng siêu thị, hãy chạy thẳng **tuần 3**. Không cần cài Python hay Node.js trên máy khi chạy bằng Docker.
+Tuần 4 dùng API của tuần 1. Để trải nghiệm ứng dụng siêu thị, hãy chạy thẳng **tuần 3**. Không cần cài Python hay Node.js trên máy khi chạy bằng Docker.
 
 | Tuần | Nội dung thực hành | Tài liệu |
 | --- | --- | --- |
 | 1 · API | Đăng ký, đăng nhập và phân quyền với FastAPI, JWT và SQLite | [Thử API bằng Swagger](https://github.com/MaiAnhne/mini-project-week-01/blob/main/src/README.md) |
 | 2 · Docker | Chạy giao diện, API và các dịch vụ dữ liệu qua Nginx | [Docker Compose và triển khai](https://github.com/MaiAnhne/mini-project-week-02/tree/main/src/docs) |
 | 3 · Cơ sở dữ liệu | Quản lý sản phẩm trong MySQL, lưu đệm bằng Redis và đồng bộ sang MongoDB | [SQLAlchemy và Alembic](https://github.com/MaiAnhne/mini-project-week-03/blob/main/src/docs/t3-database.md) · [Kiểm thử Chợ Xanh](https://github.com/MaiAnhne/mini-project-week-03/blob/main/src/docs/t3-sieu-thi.md) |
+| 4 · Next.js 15 (buổi 1–2) | App Router, React Hooks, Axios, SSR/CSR và xác thực JWT | [Giao diện tài khoản](https://github.com/MaiAnhne/mini-project-week-04#readme) |
 
 ## Tải mã nguồn
 
-Các lệnh dưới đây dùng **PowerShell trên Windows**. Cài [Git](https://git-scm.com/downloads/win), mở PowerShell tại nơi muốn lưu dự án rồi chạy hai lệnh sau. Git sẽ tự tạo thư mục `Weekly-mini-projects` và tải cả ba dự án con.
+Các lệnh dưới đây dùng **PowerShell trên Windows**. Cài [Git](https://git-scm.com/downloads/win), mở PowerShell tại nơi muốn lưu dự án rồi chạy hai lệnh sau. Git sẽ tự tạo thư mục `Weekly-mini-projects` và tải cả bốn dự án con.
 
 ```powershell
 git -c core.autocrlf=false clone --recurse-submodules https://github.com/MaiAnhne/Weekly-mini-projects.git
 cd Weekly-mini-projects
 ```
 
-Mỗi thư mục `week-01`, `week-02` và `week-03` là một Git submodule. Tùy chọn `--recurse-submodules` tải đúng phiên bản của từng tuần. Tùy chọn `core.autocrlf=false` giữ dấu xuống dòng của các tập lệnh Linux khi tải trên Windows.
+Mỗi thư mục `week-01`, `week-02`, `week-03` và `week-04` là một Git submodule. Tùy chọn `--recurse-submodules` tải đúng phiên bản của từng tuần. Tùy chọn `core.autocrlf=false` giữ dấu xuống dòng của các tập lệnh Linux khi tải trên Windows.
 
-**Chọn một trong ba hướng dẫn bên dưới.** Mỗi hướng dẫn bắt đầu tại thư mục `Weekly-mini-projects`. Tuần 2 và 3 cần [Docker Desktop](https://www.docker.com/products/docker-desktop/) đang chạy ở chế độ Linux containers. Hai tuần dùng chung tên container và cổng mạng, vì vậy hãy dừng tuần đang chạy trước khi chuyển tuần.
+**Chọn hướng dẫn bên dưới.** Mỗi hướng dẫn bắt đầu tại thư mục `Weekly-mini-projects`. Tuần 2 và 3 cần [Docker Desktop](https://www.docker.com/products/docker-desktop/) đang chạy ở chế độ Linux containers. Hai tuần dùng chung tên container và cổng mạng, vì vậy hãy dừng tuần đang chạy trước khi chuyển tuần.
 
 ## Chạy Chợ Xanh · Tuần 3
 
@@ -110,6 +111,19 @@ Mở [trang xác thực](http://localhost/), đăng ký tài khoản, đăng nh�
 ```powershell
 docker compose -p week02 down
 ```
+
+## Chạy giao diện tài khoản · Tuần 4, buổi 1–2
+
+Khởi động API theo hướng dẫn tuần 1 và giữ cửa sổ đó mở. Dùng Node.js 22, mở cửa sổ PowerShell thứ hai tại thư mục `Weekly-mini-projects`.
+
+```powershell
+cd week-04/src/frontend
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm ci
+npm run dev
+```
+
+Mở [Đăng nhập](http://localhost:3000/login) và chọn Đăng ký nếu chưa có tài khoản. Sau khi đăng nhập, trang được bảo vệ `/dashboard` hiển thị hồ sơ lấy từ FastAPI tuần 1. Đăng xuất rồi mở lại trang để kiểm tra chuyển hướng.
 
 ## Khi gặp lỗi
 

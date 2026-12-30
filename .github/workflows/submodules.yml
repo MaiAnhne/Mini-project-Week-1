@@ -10,10 +10,10 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - name: Xác nhận mã nguồn và tài liệu của ba tuần
+      - name: Xác nhận mã nguồn và tài liệu của bốn tuần
         run: |
           git submodule status
-          for week in week-01 week-02 week-03; do
+          for week in week-01 week-02 week-03 week-04; do
             test -s "$week/README.md"
             test -d "$week/src"
             test "$(git rev-parse "HEAD:$week")" = "$(git -C "$week" rev-parse HEAD)"
