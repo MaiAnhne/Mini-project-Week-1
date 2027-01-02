@@ -112,22 +112,9 @@ Mở [trang xác thực](http://localhost/), đăng ký tài khoản, đăng nh�
 docker compose -p week02 down
 ```
 
-## Chạy giao diện tài khoản · Tuần 4, buổi 1–2
-
-Khởi động API theo hướng dẫn tuần 1 và giữ cửa sổ đó mở. Dùng Node.js 22, mở cửa sổ PowerShell thứ hai tại thư mục `Weekly-mini-projects`.
-
-```powershell
-cd week-04/src/frontend
-if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
-npm ci
-npm run dev
-```
-
-Mở [Đăng nhập](http://localhost:3000/login) và chọn Đăng ký nếu chưa có tài khoản. Sau khi đăng nhập, trang được bảo vệ `/dashboard` hiển thị hồ sơ lấy từ FastAPI tuần 1. Đăng xuất rồi mở lại trang để kiểm tra chuyển hướng.
-
 ## Chạy dashboard quản lý kho · Tuần 4, buổi 3–5
 
-Khởi động Chợ Xanh theo hướng dẫn tuần 3. Dùng Node.js 22 và mở PowerShell mới tại thư mục `Weekly-mini-projects`. Nếu giao diện buổi 2 đang chạy, dừng bằng Ctrl+C trước khi chuyển chế độ.
+Dashboard là chế độ mặc định. Khởi động Chợ Xanh theo hướng dẫn tuần 3. Dùng Node.js 22 và mở PowerShell mới tại thư mục `Weekly-mini-projects`. Nếu giao diện buổi 2 đang chạy, dừng bằng Ctrl+C trước khi chuyển chế độ.
 
 ```powershell
 cd week-04/src/frontend
@@ -138,6 +125,23 @@ npm run dev
 ```
 
 Mở [Dashboard](http://localhost:3000/dashboard) và đăng nhập bằng tài khoản tuần 3. Thử lọc các mặt hàng sắp hết hoặc chuyển giao diện sáng và tối. Các biến trên chỉ áp dụng trong cửa sổ PowerShell hiện tại.
+
+[Hướng dẫn demo và giải thích kiến trúc](week-04/docs/bao-ve-dashboard.md)
+
+## Chạy giao diện tài khoản · Tuần 4, buổi 1–2
+
+Khởi động API theo hướng dẫn tuần 1 và giữ cửa sổ đó mở. Dùng Node.js 22, mở cửa sổ PowerShell thứ hai tại thư mục `Weekly-mini-projects`.
+
+```powershell
+cd week-04/src/frontend
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+$env:WEEK01_AUTH_ONLY = "true"
+$env:API_BASE_URL = "http://127.0.0.1:8000"
+npm ci
+npm run dev
+```
+
+Mở [Đăng nhập](http://localhost:3000/login) và chọn Đăng ký nếu chưa có tài khoản. Sau khi đăng nhập, trang được bảo vệ `/dashboard` hiển thị hồ sơ lấy từ FastAPI tuần 1. Đăng xuất rồi mở lại trang để kiểm tra chuyển hướng.
 
 ## Khi gặp lỗi
 
