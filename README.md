@@ -9,7 +9,7 @@ Tuần 4 dùng API tuần 1 cho hồ sơ và API tuần 3 cho dashboard. Để t
 | 1 · API | Đăng ký, đăng nhập và phân quyền với FastAPI, JWT và SQLite | [Thử API bằng Swagger](https://github.com/MaiAnhne/mini-project-week-01/blob/main/src/README.md) |
 | 2 · Docker | Chạy giao diện, API và các dịch vụ dữ liệu qua Nginx | [Docker Compose và triển khai](https://github.com/MaiAnhne/mini-project-week-02/tree/main/src/docs) |
 | 3 · Cơ sở dữ liệu | Quản lý sản phẩm trong MySQL, lưu đệm bằng Redis và đồng bộ sang MongoDB | [SQLAlchemy và Alembic](https://github.com/MaiAnhne/mini-project-week-03/blob/main/src/docs/t3-database.md) · [Kiểm thử Chợ Xanh](https://github.com/MaiAnhne/mini-project-week-03/blob/main/src/docs/t3-sieu-thi.md) |
-| 4 · Next.js 15 (buổi 1–4) | App Router, React Hooks, JWT, dashboard quản lý kho, phân trang và cuộn ảo | [Hướng dẫn tuần 4](https://github.com/MaiAnhne/mini-project-week-04#readme) |
+| 4 · Next.js 15 (buổi 1–5) | App Router, React Hooks, JWT, dashboard quản lý kho, phân trang, cuộn ảo, Recharts và Mermaid | [Hướng dẫn tuần 4](https://github.com/MaiAnhne/mini-project-week-04#readme) |
 
 ## Tải mã nguồn
 
@@ -125,7 +125,7 @@ npm run dev
 
 Mở [Đăng nhập](http://localhost:3000/login) và chọn Đăng ký nếu chưa có tài khoản. Sau khi đăng nhập, trang được bảo vệ `/dashboard` hiển thị hồ sơ lấy từ FastAPI tuần 1. Đăng xuất rồi mở lại trang để kiểm tra chuyển hướng.
 
-## Chạy dashboard quản lý kho · Tuần 4, buổi 3–4
+## Chạy dashboard quản lý kho · Tuần 4, buổi 3–5
 
 Khởi động Chợ Xanh theo hướng dẫn tuần 3. Dùng Node.js 22 và mở PowerShell mới tại thư mục `Weekly-mini-projects`. Nếu giao diện buổi 2 đang chạy, dừng bằng Ctrl+C trước khi chuyển chế độ.
 
